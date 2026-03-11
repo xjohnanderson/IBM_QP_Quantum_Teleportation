@@ -1,0 +1,9 @@
+# Python cache directories
+__pycache__/
+*.py[cod]
+
+# If you are using virtual environments or IDE-specific settings
+venv/
+.env
+.vscode/
+.idea/
