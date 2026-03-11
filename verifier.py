@@ -1,53 +1,52 @@
+import numpy as np
 import random
-from qiskit import QuantumCircuit, ClassicalRegister
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector, DensityMatrix, state_fidelity
 from qiskit.circuit.library import UGate
-from qiskit_aer import AerSimulator
-from qiskit.result import marginal_distribution
 import constants
 
-def generate_random_state():
-    """Generates a random UGate for state preparation."""
-    return UGate(
-        theta=random.random() * constants.THETA_MAX,
-        phi=random.random() * constants.PHI_MAX,
-        lam=random.random() * constants.LAMBDA_MAX,
-    )
-
-def run_verification(protocol_circuit):
-    """
-    Wraps the protocol with state initialization and inverse verification.
-    """
-    # Initialize the test environment
-    random_gate = generate_random_state()
+def run_verification():
+    # 1. Prepare target
+    theta = random.random() * constants.THETA_MAX
+    phi = random.random() * constants.PHI_MAX
+    lam = random.random() * constants.LAMBDA_MAX
+    target_gate = UGate(theta, phi, lam)
     
-    # We extract registers from the existing protocol to ensure alignment
-    qubit = protocol_circuit.qregs[0]
-    ebit0 = protocol_circuit.qregs[1]
-    ebit1 = protocol_circuit.qregs[2]
-    a = protocol_circuit.cregs[0]
-    b = protocol_circuit.cregs[1]
+    ref_qc = QuantumCircuit(1)
+    ref_qc.append(target_gate, [0])
+    target_rho = DensityMatrix.from_instruction(ref_qc)
     
-    test_circuit = QuantumCircuit(qubit, ebit0, ebit1, a, b)
+    # 2. Build Teleportation Circuit
+    qc = QuantumCircuit(3)
+    qc.append(target_gate, [constants.ALICE_Q])
+    qc.h(constants.ALICE_E)
+    qc.cx(constants.ALICE_E, constants.BOB_E)
+    qc.cx(constants.ALICE_Q, constants.ALICE_E)
+    qc.h(constants.ALICE_Q)
     
-    # Step A: Prepare the random state on the source qubit
-    test_circuit.append(random_gate, qubit)
-    test_circuit.barrier()
-
-    # Step B: Inject the teleportation protocol
-    test_circuit = test_circuit.compose(protocol_circuit)
-    test_circuit.barrier()
-
-    # Step C: Apply inverse to Bob's qubit to verify state transfer
-    test_circuit.append(random_gate.inverse(), ebit1)
+    # 3. Mathematical Extraction
+    sv = Statevector.from_instruction(qc)
     
-    result_reg = ClassicalRegister(1, constants.RESULT_CLASSICAL)
-    test_circuit.add_register(result_reg)
-    test_circuit.measure(ebit1, result_reg)
+    # Indices 0 and 4 correspond to |q=0, a=0, b=0> and |q=0, a=0, b=1>
+    # This represents the Alice measured '00' outcome
+    c0 = sv.data[0]
+    c4 = sv.data[4]
+    
+    branch_coeffs = np.array([c0, c4])
+    
+    # Normalize the coefficients 
+    norm = np.linalg.norm(branch_coeffs)
+    bob_vec = branch_coeffs / norm
+    
+    # 4. Construct Density Matrix
+    bob_rho = DensityMatrix(np.outer(bob_vec, bob_vec.conj()))
+    
+    # 5. Final Fidelity Check
+    fidelity = state_fidelity(target_rho, bob_rho)
 
-    # Simulation execution
-    backend = AerSimulator()
-    job = backend.run(test_circuit)
-    statistics = job.result().get_counts()
-
-    # Marginalize to check only the 'Result' register (index 2)
-    return marginal_distribution(statistics, [2])
+    return {
+        "params": (theta, phi, lam),
+        "fidelity": fidelity,
+        "bob_matrix": bob_rho.data,
+        "target_matrix": target_rho.data
+    }

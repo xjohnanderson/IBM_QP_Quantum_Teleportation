@@ -1,14 +1,11 @@
 from math import pi
 
-# Circuit configuration constants
-THETA_MAX = 2 * pi
+# State parameters
+THETA_MAX = pi
 PHI_MAX = 2 * pi
 LAMBDA_MAX = 2 * pi
 
-# Register Names
-QUBIT_NAME = "Q"
-ALICE_EBIT_NAME = "A"
-BOB_EBIT_NAME = "B"
-EBIT0_CLASSICAL = "a"
-QUBIT_CLASSICAL = "b"
-RESULT_CLASSICAL = "Result"
+# Register indices for the 3-qubit system: [Q, A, B]
+ALICE_Q = 0  # The source qubit to teleport
+ALICE_E = 1  # Alice's half of the Bell pair
+BOB_E = 2    # Bob's half of the Bell pair
